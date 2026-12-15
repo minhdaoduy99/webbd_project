@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { apiUrl } from "@/lib/api";
 
@@ -17,21 +17,85 @@ export interface Product {
   totalStock?: number;
 }
 
+interface CategoryItem {
+  id: number;
+  name: string;
+  children?: { id: number; name: string }[];
+}
+
+function ProductCardImage({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) {
+    return (
+      <div className="flex h-44 sm:h-48 w-full items-center justify-center bg-slate-800/80 text-slate-400 text-xs">
+        Chưa có hình ảnh
+      </div>
+    );
+  }
+
+  const resolvedSrc = src.startsWith("/") ? apiUrl(src) : src;
+
+  return (
+    <img
+      src={resolvedSrc}
+      alt={alt}
+      loading="lazy"
+      onError={(e) => {
+        const img = e.currentTarget;
+        if (!img.dataset.retried && src.startsWith("/")) {
+          img.dataset.retried = "1";
+          img.src = src;
+        } else {
+          setFailed(true);
+        }
+      }}
+      className="h-44 sm:h-48 w-full object-cover transition duration-300 group-hover:scale-105"
+    />
+  );
+}
+
+function HomeProductSkeleton({ count = 8 }: { count?: number }) {
+  return (
+    <section
+      aria-label="Đang tải danh sách sản phẩm"
+      className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
+    >
+      {Array.from({ length: count }).map((_, idx) => (
+        <div
+          key={idx}
+          className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 animate-pulse"
+        >
+          <div className="h-44 sm:h-48 w-full bg-slate-800" />
+          <div className="p-3 sm:p-4 space-y-3">
+            <div className="h-3 w-1/3 rounded bg-slate-800" />
+            <div className="space-y-1.5">
+              <div className="h-4 w-full rounded bg-slate-800" />
+              <div className="h-4 w-3/4 rounded bg-slate-800" />
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <div className="h-5 w-1/2 rounded bg-slate-800" />
+              <div className="h-4 w-12 rounded bg-slate-800" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [categories, setCategories] = useState<
-    { id: number; name: string; children?: { id: number; name: string }[] }[]
-  >([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [brands, setBrands] = useState<{ id: number; name: string }[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedBrand, setSelectedBrand] = useState("ALL");
   const [selectedPriceRange, setSelectedPriceRange] = useState("ALL");
   const [selectedSize, setSelectedSize] = useState("ALL");
   const [sortBy, setSortBy] = useState("DEFAULT");
-  const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [onlyDiscount, setOnlyDiscount] = useState(false);
   const [cartCount, setCartCount] = useState<number>(0);
 
@@ -272,65 +336,111 @@ export default function HomePage() {
     setLoggedInEmail(null);
   };
 
-  const filteredProducts = products.filter((p) => {
-    const matchName = p.name
-      .toLowerCase()
-      .includes(debouncedSearch.trim().toLowerCase());
-    const matchBrand = selectedBrand === "ALL" || p.brand === selectedBrand;
-    const matchDiscount = !onlyDiscount || (p.discountPercent ?? 0) > 0;
-    let matchCat =
-      selectedCategory === "ALL" || p.category === selectedCategory;
-    if (!matchCat) {
-      const parentCat = categories.find((c) => c.name === selectedCategory);
-      if (parentCat && parentCat.children) {
-        matchCat = parentCat.children.some((sub) => sub.name === p.category);
+  const hasActiveFilters =
+    searchTerm.trim() !== "" ||
+    selectedCategory !== "ALL" ||
+    selectedBrand !== "ALL" ||
+    selectedPriceRange !== "ALL" ||
+    selectedSize !== "ALL" ||
+    sortBy !== "DEFAULT" ||
+    onlyDiscount;
+
+  const resetFilters = () => {
+    setSearchTerm("");
+    setDebouncedSearch("");
+    setSelectedCategory("ALL");
+    setSelectedBrand("ALL");
+    setSelectedPriceRange("ALL");
+    setSelectedSize("ALL");
+    setSortBy("DEFAULT");
+    setOnlyDiscount(false);
+  };
+
+  const sortedProducts = useMemo(() => {
+    const filtered = products.filter((p) => {
+      const q = debouncedSearch.trim().toLowerCase();
+      const matchName =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.brand || "").toLowerCase().includes(q);
+      const matchBrand = selectedBrand === "ALL" || p.brand === selectedBrand;
+      const matchDiscount = !onlyDiscount || (p.discountPercent ?? 0) > 0;
+      let matchCat =
+        selectedCategory === "ALL" || p.category === selectedCategory;
+      if (!matchCat) {
+        const parentCat = categories.find((c) => c.name === selectedCategory);
+        if (parentCat && parentCat.children) {
+          matchCat = parentCat.children.some((sub) => sub.name === p.category);
+        }
       }
-    }
 
-    const effectivePrice = p.salePrice ?? p.price;
-    let matchPrice = true;
-    if (selectedPriceRange === "UNDER_1M") matchPrice = effectivePrice < 1000000;
-    else if (selectedPriceRange === "1M_2M")
-      matchPrice = effectivePrice >= 1000000 && effectivePrice <= 2000000;
-    else if (selectedPriceRange === "2M_4M")
-      matchPrice = effectivePrice > 2000000 && effectivePrice <= 4000000;
-    else if (selectedPriceRange === "OVER_4M")
-      matchPrice = effectivePrice > 4000000;
+      const effectivePrice = p.salePrice ?? p.price;
+      let matchPrice = true;
+      if (selectedPriceRange === "UNDER_1M") matchPrice = effectivePrice < 1000000;
+      else if (selectedPriceRange === "1M_2M")
+        matchPrice = effectivePrice >= 1000000 && effectivePrice <= 2000000;
+      else if (selectedPriceRange === "2M_4M")
+        matchPrice = effectivePrice > 2000000 && effectivePrice <= 4000000;
+      else if (selectedPriceRange === "OVER_4M")
+        matchPrice = effectivePrice > 4000000;
 
-    const matchSize =
-      selectedSize === "ALL" ||
-      (Array.isArray(p.availableSizes) &&
-        p.availableSizes.includes(selectedSize));
+      const matchSize =
+        selectedSize === "ALL" ||
+        (Array.isArray(p.availableSizes) &&
+          p.availableSizes.includes(selectedSize));
 
-    return (
-      matchName &&
-      matchCat &&
-      matchBrand &&
-      matchDiscount &&
-      matchPrice &&
-      matchSize
-    );
-  });
+      return (
+        matchName &&
+        matchCat &&
+        matchBrand &&
+        matchDiscount &&
+        matchPrice &&
+        matchSize
+      );
+    });
 
-  const allSizes = Array.from(
-    new Set(products.flatMap((p) => p.availableSizes ?? []))
-  ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return [...filtered].sort((a, b) => {
+      const priceA = a.salePrice ?? a.price;
+      const priceB = b.salePrice ?? b.price;
+      if (sortBy === "PRICE_ASC") return priceA - priceB;
+      if (sortBy === "PRICE_DESC") return priceB - priceA;
+      return 0;
+    });
+  }, [
+    products,
+    debouncedSearch,
+    selectedBrand,
+    onlyDiscount,
+    selectedCategory,
+    categories,
+    selectedPriceRange,
+    selectedSize,
+    sortBy,
+  ]);
+
+  const allSizes = useMemo(
+    () =>
+      Array.from(
+        new Set(products.flatMap((p) => p.availableSizes ?? []))
+      ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    [products]
+  );
 
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100">
-      {/* HEADER (Responsive cho cả mobile & desktop) */}
-      <header className="sticky top-0 z-40 bg-slate-900 shadow-sm border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      {/* HEADER (Responsive mobile & desktop) */}
+      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur shadow-sm border-b border-slate-800">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           {/* Logo */}
           <Link
             href="/"
-            className="flex items-center gap-2 font-extrabold text-xl sm:text-2xl tracking-tight text-indigo-400"
+            className="flex items-center gap-1.5 sm:gap-2 font-extrabold text-lg sm:text-2xl tracking-tight text-indigo-400 shrink-0"
           >
             <span>👟</span>
             <span>SoccerStore</span>
           </Link>
 
-          {/* Ô tìm kiếm: xuống dòng trên mobile, nằm giữa trên desktop */}
+          {/* Ô tìm kiếm: xuống dòng full width trên mobile, nằm giữa trên desktop */}
           <div className="order-3 w-full sm:order-2 sm:w-auto sm:flex-1 sm:max-w-md">
             <div className="relative">
               <input
@@ -338,31 +448,44 @@ export default function HomePage() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Tìm kiếm giày bóng đá Nike, Adidas, Mizuno..."
-                className="w-full rounded-full border border-slate-700 bg-slate-800 py-2 pl-4 pr-10 text-sm text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
+                className="w-full min-w-0 rounded-full border border-slate-700 bg-slate-800 py-2 pl-4 pr-10 text-sm text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
               />
-              <span className="absolute right-3 top-2.5 text-gray-400">🔍</span>
+              {searchTerm ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs px-1 cursor-pointer"
+                >
+                  ✕
+                </button>
+              ) : (
+                <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                  🔍
+                </span>
+              )}
             </div>
           </div>
 
           {/* Giỏ hàng & Tài khoản */}
-          <div className="order-2 sm:order-3 flex items-center gap-2 sm:gap-3">
+          <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <Link
               href="/gio-hang"
               className="relative p-2 rounded-full hover:bg-slate-800 transition"
               title="Giỏ hàng"
             >
-              <span className="text-xl">🛒</span>
-              <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
+              <span className="text-lg sm:text-xl">🛒</span>
+              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[11px] font-bold min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
                 {cartCount}
               </span>
             </Link>
 
             {savedToken ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {isAdmin && (
                   <Link
                     href="/admin"
-                    className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-full font-semibold transition"
+                    className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 sm:px-3 py-1.5 rounded-full font-semibold transition whitespace-nowrap"
                   >
                     Quản trị
                   </Link>
@@ -370,14 +493,14 @@ export default function HomePage() {
                 <Link
                   href="/don-hang"
                   title={loggedInEmail || "Lịch sử đơn hàng"}
-                  className="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 px-3 py-1.5 rounded-full font-semibold transition"
+                  className="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 px-2.5 sm:px-3 py-1.5 rounded-full font-semibold transition whitespace-nowrap"
                 >
                   Đơn hàng
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="text-xs sm:text-sm text-slate-400 hover:text-rose-500 font-medium cursor-pointer"
+                  className="text-xs sm:text-sm text-slate-400 hover:text-rose-400 font-medium cursor-pointer whitespace-nowrap px-1"
                 >
                   Đăng xuất
                 </button>
@@ -385,8 +508,12 @@ export default function HomePage() {
             ) : (
               <button
                 type="button"
-                onClick={() => setShowLoginModal(true)}
-                className="text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-full font-semibold transition"
+                onClick={() => {
+                  setAuthMode("LOGIN");
+                  setLoginMessage(null);
+                  setShowLoginModal(true);
+                }}
+                className="text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-full font-semibold transition cursor-pointer whitespace-nowrap"
               >
                 Đăng nhập
               </button>
@@ -395,35 +522,45 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <section className="mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-4">
-          <div className="flex flex-wrap gap-3">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-6">
+        {/* BỘ LỌC (Responsive Grid) */}
+        <section className="mb-5 sm:mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 sm:gap-3">
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
             >
               <option value="ALL">Tất cả danh mục</option>
               {categories.map((category) => (
-                <option key={category.id} value={category.name}>{category.name}</option>
+                <React.Fragment key={category.id}>
+                  <option value={category.name}>{category.name}</option>
+                  {category.children?.map((sub) => (
+                    <option key={sub.id} value={sub.name}>
+                      └ {sub.name}
+                    </option>
+                  ))}
+                </React.Fragment>
               ))}
             </select>
 
             <select
               value={selectedBrand}
               onChange={(e) => setSelectedBrand(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
             >
               <option value="ALL">Tất cả thương hiệu</option>
               {brands.map((brand) => (
-                <option key={brand.id} value={brand.name}>{brand.name}</option>
+                <option key={brand.id} value={brand.name}>
+                  {brand.name}
+                </option>
               ))}
             </select>
 
             <select
               value={selectedPriceRange}
               onChange={(e) => setSelectedPriceRange(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
             >
               <option value="ALL">Mọi mức giá</option>
               <option value="UNDER_1M">Dưới 1 triệu</option>
@@ -435,146 +572,268 @@ export default function HomePage() {
             <select
               value={selectedSize}
               onChange={(e) => setSelectedSize(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
             >
               <option value="ALL">Mọi kích cỡ</option>
               {allSizes.map((size) => (
-                <option key={size} value={size}>Size {size}</option>
+                <option key={size} value={size}>
+                  Size {size}
+                </option>
               ))}
             </select>
 
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
             >
-              <option value="DEFAULT">Mặc định</option>
+              <option value="DEFAULT">Sắp xếp mặc định</option>
               <option value="PRICE_ASC">Giá thấp đến cao</option>
               <option value="PRICE_DESC">Giá cao đến thấp</option>
             </select>
 
-            <label className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm">
+            <label className="flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-2 text-sm text-slate-200 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={onlyDiscount}
                 onChange={(e) => setOnlyDiscount(e.target.checked)}
+                className="accent-indigo-500 h-4 w-4"
               />
-              Chỉ hàng giảm giá
+              <span className="truncate">Chỉ hàng giảm giá</span>
             </label>
           </div>
+
+          {!loadingProducts && (
+            <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+              <span>
+                Hiển thị{" "}
+                <strong className="text-slate-200">{sortedProducts.length}</strong>{" "}
+                / {products.length} sản phẩm
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer"
+                >
+                  Đặt lại bộ lọc
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
+        {/* DANH SÁCH SẢN PHẨM HOẶC SKELETON */}
         {loadingProducts ? (
-          <p className="text-center text-slate-400">Đang tải sản phẩm...</p>
-        ) : (
-          <section className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {[...filteredProducts]
-              .sort((a, b) => {
-                const priceA = a.salePrice ?? a.price;
-                const priceB = b.salePrice ?? b.price;
-                if (sortBy === "PRICE_ASC") return priceA - priceB;
-                if (sortBy === "PRICE_DESC") return priceB - priceA;
-                return 0;
-              })
-              .map((product) => (
+          <HomeProductSkeleton count={8} />
+        ) : sortedProducts.length > 0 ? (
+          <section className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
+            {sortedProducts.map((product) => {
+              const displayPrice = product.salePrice ?? product.price;
+              const hasDiscount =
+                (product.discountPercent ?? 0) > 0 &&
+                product.price > displayPrice;
+              const outOfStock =
+                product.totalStock !== undefined && product.totalStock <= 0;
+
+              return (
                 <Link
                   key={product.id}
                   href={`/san-pham/${product.id}`}
-                  className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 transition hover:border-indigo-500"
+                  className="group overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 transition hover:border-indigo-500/80 hover:shadow-lg hover:shadow-indigo-950/40 flex flex-col"
                 >
-                  {product.image ? (
-                    <img
-                      src={product.image}
-                      alt={product.name}
-                      className="h-48 w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-48 items-center justify-center bg-slate-800 text-4xl">👟</div>
-                  )}
-                  <div className="p-4">
-                    <p className="line-clamp-2 min-h-10 font-semibold">{product.name}</p>
-                    <p className="mt-2 text-lg font-bold text-indigo-400">
-                      {(product.salePrice ?? product.price).toLocaleString("vi-VN")}đ
-                    </p>
-                    {product.discountPercent ? (
-                      <p className="text-xs text-rose-400">-{product.discountPercent}%</p>
+                  <div className="relative overflow-hidden bg-slate-800">
+                    <ProductCardImage src={product.image} alt={product.name} />
+                    {product.discountPercent && product.discountPercent > 0 ? (
+                      <span className="absolute top-2.5 left-2.5 rounded-lg bg-rose-600 px-2 py-0.5 text-xs font-bold text-white shadow">
+                        -{product.discountPercent}%
+                      </span>
                     ) : null}
+                    {outOfStock && (
+                      <span className="absolute top-2.5 right-2.5 rounded-lg bg-slate-950/85 border border-slate-700 px-2 py-0.5 text-[11px] font-semibold text-rose-300">
+                        Hết hàng
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-3 sm:p-4 flex flex-col flex-1">
+                    {product.brand && (
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1 truncate">
+                        {product.brand}
+                      </p>
+                    )}
+                    <h2 className="line-clamp-2 min-h-10 text-sm sm:text-base font-semibold text-slate-100 group-hover:text-indigo-300 transition">
+                      {product.name}
+                    </h2>
+
+                    <div className="mt-auto pt-3 flex flex-wrap items-baseline gap-2">
+                      <p className="text-base sm:text-lg font-bold text-indigo-400">
+                        {displayPrice.toLocaleString("vi-VN")}đ
+                      </p>
+                      {hasDiscount && (
+                        <p className="text-xs text-slate-500 line-through">
+                          {product.price.toLocaleString("vi-VN")}đ
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </Link>
-              ))}
+              );
+            })}
           </section>
+        ) : (
+          <div className="py-14 px-4 text-center rounded-2xl border border-slate-800 bg-slate-900/60">
+            <p className="text-slate-300 font-medium">
+              Không tìm thấy sản phẩm phù hợp.
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-3 inline-flex items-center justify-center rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+              >
+                Xem toàn bộ sản phẩm
+              </button>
+            )}
+          </div>
         )}
-
-        {!loadingProducts && filteredProducts.length === 0 ? (
-          <p className="py-12 text-center text-slate-400">Không tìm thấy sản phẩm phù hợp.</p>
-        ) : null}
       </main>
 
+      {/* MODAL ĐĂNG NHẬP / ĐĂNG KÝ (Đã sửa lỗi cắt chữ ô Email & hỗ trợ cuộn trên mobile) */}
       {showLoginModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-xl font-bold">
-                {authMode === "LOGIN" ? "Đăng nhập" : "Đăng ký"}
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto"
+          onClick={() => setShowLoginModal(false)}
+        >
+          <div
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-center justify-between gap-2">
+              <h2 className="text-lg sm:text-xl font-bold text-white">
+                {authMode === "LOGIN" ? "Đăng nhập tài khoản" : "Đăng ký tài khoản"}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowLoginModal(false)}
-                className="text-slate-400 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
                 aria-label="Đóng"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={authMode === "LOGIN" ? handleLogin : handleRegister} className="space-y-3">
+            <form
+              onSubmit={authMode === "LOGIN" ? handleLogin : handleRegister}
+              className="space-y-3.5"
+            >
               {authMode === "REGISTER" && (
-                <input
-                  type="text"
-                  value={regFullName}
-                  onChange={(e) => setRegFullName(e.target.value)}
-                  placeholder="Họ và tên"
-                  required
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2"
-                />
+                <div className="space-y-1">
+                  <label
+                    htmlFor="reg-fullname"
+                    className="block text-xs font-semibold text-slate-300"
+                  >
+                    Họ và tên
+                  </label>
+                  <input
+                    id="reg-fullname"
+                    type="text"
+                    value={regFullName}
+                    onChange={(e) => setRegFullName(e.target.value)}
+                    placeholder="Nguyễn Văn A"
+                    required
+                    className="block w-full min-w-0 box-border rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-sm leading-6 text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
               )}
-              <input
-                type="email"
-                value={usernameOrEmail}
-                onChange={(e) => setUsernameOrEmail(e.target.value)}
-                placeholder="Email"
-                required
-                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2"
-              />
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="auth-email"
+                  className="block text-xs font-semibold text-slate-300"
+                >
+                  Email
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  autoComplete="email"
+                  value={usernameOrEmail}
+                  onChange={(e) => setUsernameOrEmail(e.target.value)}
+                  placeholder="example@gmail.com"
+                  required
+                  className="block w-full min-w-0 box-border rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-sm leading-6 text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
               {authMode === "REGISTER" && (
                 <>
-                  <input
-                    type="tel"
-                    value={regPhone}
-                    onChange={(e) => setRegPhone(e.target.value)}
-                    placeholder="Số điện thoại"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2"
-                  />
-                  <input
-                    type="text"
-                    value={regAddress}
-                    onChange={(e) => setRegAddress(e.target.value)}
-                    placeholder="Địa chỉ"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2"
-                  />
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="reg-phone"
+                      className="block text-xs font-semibold text-slate-300"
+                    >
+                      Số điện thoại
+                    </label>
+                    <input
+                      id="reg-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      value={regPhone}
+                      onChange={(e) => setRegPhone(e.target.value)}
+                      placeholder="09xxxxxxxx"
+                      className="block w-full min-w-0 box-border rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-sm leading-6 text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="reg-address"
+                      className="block text-xs font-semibold text-slate-300"
+                    >
+                      Địa chỉ nhận hàng
+                    </label>
+                    <input
+                      id="reg-address"
+                      type="text"
+                      value={regAddress}
+                      onChange={(e) => setRegAddress(e.target.value)}
+                      placeholder="Số nhà, đường, quận/huyện..."
+                      className="block w-full min-w-0 box-border rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-sm leading-6 text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
                 </>
               )}
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mật khẩu"
-                required
-                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2"
-              />
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="auth-password"
+                  className="block text-xs font-semibold text-slate-300"
+                >
+                  Mật khẩu
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  autoComplete={
+                    authMode === "LOGIN" ? "current-password" : "new-password"
+                  }
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Nhập mật khẩu"
+                  required
+                  className="block w-full min-w-0 box-border rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-sm leading-6 text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
 
               {loginMessage && (
-                <p className={loginMessage.type === "success" ? "text-emerald-400" : "text-rose-400"}>
+                <p
+                  className={`text-sm rounded-xl px-3 py-2 border ${
+                    loginMessage.type === "success"
+                      ? "bg-emerald-950/50 border-emerald-700/60 text-emerald-300"
+                      : "bg-rose-950/50 border-rose-700/60 text-rose-300"
+                  }`}
+                >
                   {loginMessage.text}
                 </p>
               )}
@@ -582,22 +841,30 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={loginLoading}
-                className="w-full rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-700 disabled:opacity-60"
+                className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer"
               >
-                {loginLoading ? "Đang xử lý..." : authMode === "LOGIN" ? "Đăng nhập" : "Đăng ký"}
+                {loginLoading
+                  ? "Đang xử lý..."
+                  : authMode === "LOGIN"
+                  ? "Đăng nhập"
+                  : "Tạo tài khoản"}
               </button>
             </form>
 
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode(authMode === "LOGIN" ? "REGISTER" : "LOGIN");
-                setLoginMessage(null);
-              }}
-              className="mt-4 text-sm text-indigo-300 hover:text-indigo-200"
-            >
-              {authMode === "LOGIN" ? "Chưa có tài khoản? Đăng ký" : "Đã có tài khoản? Đăng nhập"}
-            </button>
+            <div className="mt-4 pt-3 border-t border-slate-800 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode(authMode === "LOGIN" ? "REGISTER" : "LOGIN");
+                  setLoginMessage(null);
+                }}
+                className="text-sm text-indigo-300 hover:text-indigo-200 cursor-pointer"
+              >
+                {authMode === "LOGIN"
+                  ? "Chưa có tài khoản? Đăng ký ngay"
+                  : "Đã có tài khoản? Quay lại đăng nhập"}
+              </button>
+            </div>
           </div>
         </div>
       )}
