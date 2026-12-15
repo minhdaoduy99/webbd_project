@@ -1,17 +1,42 @@
 package com.webbd.backend.controller;
 
-import com.webbd.backend.entity.*;
-import com.webbd.backend.repository.*;
-import lombok.*;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.*;
-
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.webbd.backend.entity.Brand;
+import com.webbd.backend.entity.Category;
+import com.webbd.backend.entity.Product;
+import com.webbd.backend.entity.ProductImage;
+import com.webbd.backend.entity.ProductVariant;
+import com.webbd.backend.repository.BrandRepository;
+import com.webbd.backend.repository.CategoryRepository;
+import com.webbd.backend.repository.ProductImageRepository;
+import com.webbd.backend.repository.ProductRepository;
+import com.webbd.backend.repository.ProductVariantRepository;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 
 @RestController
 @RequestMapping("/api/v1/admin/products")
@@ -72,7 +97,8 @@ public class AdminProductController {
         p.setBrand(brand);
         p.setCategory(category);
         p.setBasePrice(req.getBasePrice() != null ? req.getBasePrice() : BigDecimal.ZERO);
-        p.setDiscountPercent(req.getDiscountPercent() != null ? req.getDiscountPercent() : 0);
+        Integer discountPercent = req.getDiscountPercent();
+        p.setDiscountPercent(discountPercent != null ? discountPercent.intValue() : 0);
         p.setIsActive(true);
         p.setCreatedAt(LocalDateTime.now());
         p = productRepository.save(p);
