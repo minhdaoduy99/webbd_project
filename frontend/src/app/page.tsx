@@ -44,8 +44,7 @@ const FALLBACK_PRODUCTS: Product[] = [
     price: 3100000,
     brand: "New Balance",
     image: "https://images.unsplash.com/photo-1539185441755-769473a23570?w=800&q=80",
-  },
-];
+  }];
 
 const BANNERS = [
   {
@@ -61,8 +60,7 @@ const BANNERS = [
     subtitle: "Đầy đủ các size 39, 40, 41, 42 sẵn sàng giao nhanh trong 2 giờ.",
     bg: "from-zinc-900 via-rose-950 to-zinc-900",
     image: "https://images.unsplash.com/photo-1460353581641-37baddab0fa2?w=1200&q=80",
-  },
-];
+  }];
 
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>(FALLBACK_PRODUCTS);
@@ -328,39 +326,68 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100">
       {/* HEADER */}
-      <header className="sticky top-0 z-40 bg-slate-900 shadow-sm border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0e1a]/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 font-extrabold text-2xl tracking-tight text-indigo-400">
-            <span>👟</span>
-            <span>SoccerStore</span>
+          <Link href="/" className="flex shrink-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#0b0e1a]">
+              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
+                <path d="M3 16.5l7.5-7.5 3 3L21 4.5v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-3z" />
+              </svg>
+            </span>
+            <span className="text-[17px] font-extrabold tracking-tight text-white">
+              Soccer<span className="text-indigo-400">Store</span>
+            </span>
           </Link>
 
           {/* Ô tìm kiếm */}
-          <div className="flex-1 max-w-md">
+          <div className="max-w-md flex-1">
             <div className="relative">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+              </svg>
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Tìm kiếm giày bóng đá Nike, Adidas, Mizuno..."
-                className="w-full rounded-full border border-slate-700 bg-slate-800 py-2 pl-4 pr-10 text-sm focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
+                placeholder="Tìm Nike, Adidas, Mizuno..."
+                className="h-10 w-full rounded-full border border-white/15 bg-white/[0.06] pl-10 pr-4 text-sm text-white placeholder:text-slate-400 transition focus:border-indigo-400/70 focus:bg-white/[0.09] focus:outline-none"
               />
-              <span className="absolute right-3 top-2.5 text-gray-400">🔍</span>
             </div>
           </div>
 
-          {/* Giỏ hàng & Nút Đăng nhập */}
-          <div className="flex items-center gap-4">
-            <Link href="/gio-hang"
-              type="button"
-              className="relative p-2 rounded-full hover:bg-slate-800 transition"
+          {/* Giỏ hàng & Tài khoản */}
+          <div className="flex shrink-0 items-center gap-3">
+            <Link
+              href="/gio-hang"
+              aria-label="Giỏ hàng"
               title="Giỏ hàng"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-slate-200 transition hover:border-white/25 hover:text-white"
             >
-              <span className="text-xl">🛒</span>
-              <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                {cartCount}
-              </span>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                className="h-[18px] w-[18px]"
+                aria-hidden="true"
+              >
+                <path d="M6 7h12l-1 12H7L6 7Z" strokeLinejoin="round" />
+                <path d="M9 7a3 3 0 0 1 6 0" strokeLinecap="round" />
+              </svg>
+              {cartCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-500 px-1 text-[10px] font-bold text-white">
+                  {cartCount}
+                </span>
+              )}
             </Link>
 
             {savedToken ? (
@@ -368,30 +395,17 @@ export default function HomePage() {
                 {isAdmin ? (
                   <Link
                     href="/admin"
-                    className="text-xs bg-indigo-600 hover:bg-indigo-600 text-white px-3 py-1.5 rounded-full font-semibold transition"
+                    className="rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
                   >
                     Trang quản trị
                   </Link>
                 ) : (
-                  <span className="text-xs bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full font-medium">
+                  <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300">
                     Đã đăng nhập
                   </span>
                 )}
-                <button
-                  onClick={handleLogout}
-                  className="text-sm text-slate-400 hover:text-rose-600 font-medium"
-                >
-                  Đăng xuất
-                </button>
               </div>
-            ) : (
-              <button
-                onClick={() => setShowLoginModal(true)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2 rounded-full transition"
-              >
-                Đăng nhập
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
       </header>
@@ -643,7 +657,7 @@ export default function HomePage() {
                 className="relative h-44 md:h-full rounded-xl overflow-hidden group cursor-pointer border border-zinc-800"
               >
                 <img
-                  src="https://scontent.fhan9-1.fna.fbcdn.net/v/t39.30808-6/482977476_980979800802942_1822166685469997831_n.jpg?stp=dst-jpg_tt6&cstp=mx1280x800&ctp=s526x395&_nc_cat=108&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=bd9a62&_nc_eui2=AeF4X9-mROFfTOFHp5OtF7Ts0k1zOn4apz_STXM6fhqnP9iea2hQyMLFEMk6hX0FVMWFO7G9LRc8FiThOa1gefoA&_nc_ohc=WlwNcGVqrYYQ7kNvwEREcIa&_nc_oc=AdriCICRnlR7grt0OIQhLv8NLqXYEAwIwD6pzOBDcncpU8inHjAppLpTCZRU4Bst7jSlBwnUv1eBk-a4JU1XNmwj&_nc_zt=23&_nc_ht=scontent.fhan9-1.fna&_nc_gid=zpkPOnXnDjZabCh_1pPJRA&_nc_ss=7b2a8&oh=00_AQTyfxYLmRt0MvhEbe6ff0YARP13_M2pqtKTwLKNADNGRQ&oe=6B04A3F7"
+                  src="/uploads/1794794579038-z7718395979918_0b4b353f14ca0dd7bfad76a44051e8a5.jpg"
                   alt="Xả kho giảm giá"
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 />
@@ -690,8 +704,7 @@ export default function HomePage() {
                 title: "Găng tay thủ môn",
                 img: "https://media.soccerstore.vn/soccerstore/2025/03/web-new-6-690x690.png",
                 action: () => { setSelectedBrand("ALL"); setSearchTerm(""); setSelectedCategory("Găng tay thủ môn"); },
-              },
-            ].map((item) => (
+              }].map((item) => (
               <button
                 key={item.title}
                 type="button"
@@ -744,8 +757,7 @@ export default function HomePage() {
             { label: "Nike Phantom", query: "Phantom" },
             { label: "Adidas F50", query: "F50" },
             { label: "Mizuno Morelia", query: "Morelia" },
-            { label: "Kamito / NMS", query: "NMS" },
-          ];
+            { label: "Kamito / NMS", query: "NMS" }];
 
           const latestProducts = products.slice(0, 4);
 
@@ -904,7 +916,7 @@ export default function HomePage() {
                         {onlyDiscount ? "✓ Đang giảm giá" : "Chỉ xem hàng Sale"}
                       </button>
 
-                      <select
+                      <select style={{ colorScheme: "dark" }}
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value)}
                         className="rounded-lg border border-slate-700 bg-[#0B1120] px-3 py-1.5 text-xs font-medium text-slate-300 focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
@@ -938,10 +950,10 @@ export default function HomePage() {
                   {/* 4 Ô LỌC CHIA ĐỀU HÀNG NGANG */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-400 mb-1">
                         Hãng sản xuất
                       </label>
-                      <select
+                      <select style={{ colorScheme: "dark" }}
                         value={selectedBrand}
                         onChange={(e) => setSelectedBrand(e.target.value)}
                         className="w-full rounded-xl border border-slate-700 bg-[#0B1120]/70 px-3 py-2 text-sm font-medium text-slate-200 focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
@@ -956,10 +968,10 @@ export default function HomePage() {
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-400 mb-1">
                         Mức giá
                       </label>
-                      <select
+                      <select style={{ colorScheme: "dark" }}
                         value={selectedPriceRange}
                         onChange={(e) => setSelectedPriceRange(e.target.value)}
                         className="w-full rounded-xl border border-slate-700 bg-[#0B1120]/70 px-3 py-2 text-sm font-medium text-slate-200 focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
@@ -973,10 +985,10 @@ export default function HomePage() {
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-400 mb-1">
                         Kích cỡ (Size)
                       </label>
-                      <select
+                      <select style={{ colorScheme: "dark" }}
                         value={selectedSize}
                         onChange={(e) => setSelectedSize(e.target.value)}
                         className="w-full rounded-xl border border-slate-700 bg-[#0B1120]/70 px-3 py-2 text-sm font-medium text-slate-200 focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
@@ -991,10 +1003,10 @@ export default function HomePage() {
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <label className="block text-xs font-medium text-slate-400 mb-1">
                         Danh mục
                       </label>
-                      <select
+                      <select style={{ colorScheme: "dark" }}
                         value={selectedCategory}
                         onChange={(e) => setSelectedCategory(e.target.value)}
                         className="w-full rounded-xl border border-slate-700 bg-[#0B1120]/70 px-3 py-2 text-sm font-medium text-slate-200 focus:border-indigo-500 focus:bg-slate-900 focus:outline-none"
